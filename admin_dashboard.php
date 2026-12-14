@@ -784,6 +784,7 @@ if (isset($_GET['action'])) {
         </div>
     </div>
 
+    <script src="js/xlsx_export.js"></script>
     <script>
         let selectedCustomerId = null;
         let selectedCustomerName = '';
@@ -1001,23 +1002,27 @@ if (isset($_GET['action'])) {
             }
         }
 
+        function getFilteredBookings() {
+            const query = (document.getElementById('bookingSearchInput')?.value || '').toLowerCase().trim();
+            if (!query) return bookingsData;
+
+            return bookingsData.filter(b => (
+                (`#BOOK-${b.id}`).toLowerCase().includes(query) ||
+                (b.username || '').toLowerCase().includes(query) ||
+                (b.package_name || '').toLowerCase().includes(query) ||
+                (b.booking_date || '').toLowerCase().includes(query) ||
+                (b.address || '').toLowerCase().includes(query) ||
+                (b.status || '').toLowerCase().includes(query) ||
+                (b.payment_status || '').toLowerCase().includes(query)
+            ));
+        }
+
         // Filter bookings table client-side
         function filterBookingsTable() {
-            const query = (document.getElementById('bookingSearchInput')?.value || '').toLowerCase().trim();
             const tbody = document.getElementById('bookingsTableBody');
             if (!tbody) return;
 
-            const filtered = bookingsData.filter(b => {
-                return (
-                    (`#BOOK-${b.id}`).toLowerCase().includes(query) ||
-                    (b.username || '').toLowerCase().includes(query) ||
-                    (b.package_name || '').toLowerCase().includes(query) ||
-                    (b.booking_date || '').toLowerCase().includes(query) ||
-                    (b.address || '').toLowerCase().includes(query) ||
-                    (b.status || '').toLowerCase().includes(query) ||
-                    (b.payment_status || '').toLowerCase().includes(query)
-                );
-            });
+            const filtered = getFilteredBookings();
 
             if (filtered.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="13" style="text-align: center; color: var(--text-light); padding: 2rem;">Tidak ada pemesanan yang cocok dengan pencarian Anda.</td></tr>`;
@@ -1086,40 +1091,20 @@ if (isset($_GET['action'])) {
             tbody.innerHTML = html;
         }
 
-        // Export bookings list to Excel (CSV format)
-        function exportToExcel() {
+        // Export bookings list to formatted Excel (.xlsx)
+        async function exportToExcel() {
             if (bookingsData.length === 0) {
+                await loadBookings();
+            }
+
+            const rowsToExport = getFilteredBookings();
+            if (rowsToExport.length === 0) {
                 alert('Tidak ada data booking untuk diexport.');
                 return;
             }
 
-            let csv = [];
-            // Columns headers
-            csv.push(['ID Booking', 'Nama Pelanggan', 'Paket Layanan', 'Tanggal Booking', 'Alamat', 'Status Proses', 'Status Pembayaran', 'Jumlah Bayar (Rp)'].join(','));
-            
-            bookingsData.forEach(b => {
-                let row = [
-                    `#BOOK-${b.id}`,
-                    `"${(b.username || '').replace(/"/g, '""')}"`,
-                    `"${(b.package_name || '').replace(/"/g, '""')}"`,
-                    b.booking_date,
-                    `"${(b.address || '-').replace(/"/g, '""')}"`,
-                    b.status,
-                    b.payment_status,
-                    b.amount_paid
-                ];
-                csv.push(row.join(','));
-            });
-            
-            // Generate and trigger download
-            const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + csv.join("\n");
-            const encodedUri = encodeURI(csvContent);
-            const link = document.createElement("a");
-            link.setAttribute("href", encodedUri);
-            link.setAttribute("download", "daftar_booking_qais_studio.csv");
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
+            const today = new Date().toISOString().slice(0, 10);
+            exportBookingsToXlsx(rowsToExport, `daftar_booking_qais_studio_${today}.xlsx`);
         }
 
         // Update Booking Status via AJAX
